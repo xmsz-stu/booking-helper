@@ -40,7 +40,8 @@
                 width: fit-content;
             }
             .mobile-price-badge-icon { margin-right: 4px; }
-        `
+        `,
+        translateButtonSelector: 'button.de576f5064.bef8628e61.a9ee5f248d.e0d8514d4d'
     };
 
     GM_addStyle(CONFIG.style);
@@ -61,8 +62,12 @@
     // ============================================================================
     async function fetchAndInjectMobilePrices() {
         if (!window.location.hostname.includes('booking.com')) return;
+        // Only run on search results or property pages
+        if (!location.href.includes('/hotel/') && !location.href.includes('searchresults')) return;
         
         try {
+            // ... existing mobile price logic
+
             GM_xmlhttpRequest({
                 method: 'GET',
                 url: window.location.href,
@@ -126,13 +131,41 @@
     }
 
     // ============================================================================
+    // REVIEW TRANSLATION LOGIC
+    // ============================================================================
+    function autoTranslateReviews() {
+        if (!location.href.includes('/hotel/')) return;
+
+        // Check if reviews tab/section is present or if we are in the reviews view
+        const reviewsSection = document.querySelector('#tab-reviews, [data-testid="property-reviews-tab-content"]');
+        if (!reviewsSection && !location.hash.includes('tab-reviews')) return;
+
+        const translateButtons = document.querySelectorAll(CONFIG.translateButtonSelector);
+        
+        for (const button of translateButtons) {
+            // Only click if it's not already clicked/processed and contains "查看翻译"
+            // We use a data attribute to prevent infinite clicking if the text doesn't change immediately
+            if (!button.dataset.autoclicked && button.textContent.includes('查看翻译')) {
+                button.dataset.autoclicked = 'true';
+                button.click();
+                console.log('[Booking Helper] Auto-clicked translation button');
+            }
+        }
+    }
+
+    // ============================================================================
     // MAIN CONTROL & OBSERVATION
     // ============================================================================
-    const debouncedUpdate = debounce(fetchAndInjectMobilePrices, CONFIG.debounceDelay);
+    const debouncedUpdate = debounce(() => {
+        fetchAndInjectMobilePrices();
+        autoTranslateReviews();
+    }, CONFIG.debounceDelay);
+
     const observer = new MutationObserver((mutations) => {
         let shouldUpdate = false;
         for (let m of mutations) {
             if (m.addedNodes.length > 0) {
+                // Check if any added node is related to reviews or property cards
                 shouldUpdate = true;
                 break;
             }
@@ -148,9 +181,13 @@
         if (location.href !== currentUrl) {
             currentUrl = location.href;
             fetchAndInjectMobilePrices();
+            autoTranslateReviews();
         }
     }, 2000);
 
-    setTimeout(fetchAndInjectMobilePrices, 2000);
+    setTimeout(() => {
+        fetchAndInjectMobilePrices();
+        autoTranslateReviews();
+    }, 2000);
 
 })();
