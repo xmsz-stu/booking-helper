@@ -23,6 +23,7 @@
         mobileUserAgent: 'Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.7390.123 Mobile Safari/537.36',
         debounceDelay: 750,
         badgeClassName: 'mobile-price-badge',
+        totalPriceClassName: 'total-price-row',
         style: `
             .mobile-price-badge {
                 display: inline-flex;
@@ -40,6 +41,19 @@
                 width: fit-content;
             }
             .mobile-price-badge-icon { margin-right: 4px; }
+            .total-price-row {
+                display: block;
+                font-size: 16px;
+                font-weight: 800;
+                color: #d4111e;
+                margin-top: 2px;
+            }
+            .total-price-label {
+                font-size: 12px;
+                font-weight: 400;
+                color: #595959;
+                margin-left: 4px;
+            }
         `,
         translateButtonSelector: 'button.de576f5064.bef8628e61.a9ee5f248d.e0d8514d4d'
     };
@@ -55,6 +69,13 @@
             clearTimeout(timeout);
             timeout = setTimeout(() => func(...args), delay);
         };
+    }
+
+    function parseCurrencyValue(text) {
+        if (!text) return 0;
+        // Remove commas and extract first number
+        const cleaned = text.replace(/,/g, '').match(/\d+(\.\d+)?/);
+        return cleaned ? parseFloat(cleaned[0]) : 0;
     }
 
     // ============================================================================
@@ -131,6 +152,47 @@
     }
 
     // ============================================================================
+    // TOTAL PRICE CALCULATION
+    // ============================================================================
+    function injectTotalPrices() {
+        if (!window.location.hostname.includes('booking.com')) return;
+
+        // Find all price containers that might have taxes and charges
+        const containers = document.querySelectorAll('[data-testid="taxes-and-charges"]');
+        
+        containers.forEach(taxElem => {
+            const taxText = taxElem.textContent.trim();
+            // Only proceed if it contains "+" indicating addition
+            if (!taxText.includes('+')) return;
+
+            // Find the container that holds both price and taxes
+            // On search results, they are usually in the same vertical flex container
+            const parent = taxElem.closest('div').parentElement;
+            if (!parent || parent.querySelector('.' + CONFIG.totalPriceClassName)) return;
+
+            const priceElem = parent.querySelector('[data-testid="price-and-discounted-price"]');
+            if (!priceElem) return;
+
+            const basePriceText = priceElem.textContent;
+            const basePrice = parseCurrencyValue(basePriceText);
+            const taxes = parseCurrencyValue(taxText);
+            
+            if (basePrice > 0 && taxes > 0) {
+                const total = basePrice + taxes;
+                const currencyMatch = basePriceText.match(/[^\d,.]+/);
+                const currency = currencyMatch ? currencyMatch[0] : '元';
+
+                const totalDiv = document.createElement('div');
+                totalDiv.className = CONFIG.totalPriceClassName;
+                totalDiv.innerHTML = `总价: ${total.toLocaleString()}${currency} <span class="total-price-label">(含税费)</span>`;
+                
+                // Insert after the taxes element
+                taxElem.insertAdjacentElement('afterend', totalDiv);
+            }
+        });
+    }
+
+    // ============================================================================
     // REVIEW TRANSLATION LOGIC
     // ============================================================================
     function autoTranslateReviews() {
@@ -158,6 +220,7 @@
     // ============================================================================
     const debouncedUpdate = debounce(() => {
         fetchAndInjectMobilePrices();
+        injectTotalPrices();
         autoTranslateReviews();
     }, CONFIG.debounceDelay);
 
@@ -181,12 +244,14 @@
         if (location.href !== currentUrl) {
             currentUrl = location.href;
             fetchAndInjectMobilePrices();
+            injectTotalPrices();
             autoTranslateReviews();
         }
     }, 2000);
 
     setTimeout(() => {
         fetchAndInjectMobilePrices();
+        injectTotalPrices();
         autoTranslateReviews();
     }, 2000);
 
