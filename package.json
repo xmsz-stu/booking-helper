@@ -1,7 +1,7 @@
 {
   "name": "booking-helper",
   "version": "1.0.0",
-  "description": "",
+  "description": "Booking.com Assistant: Auto-calculates total prices, shows mobile prices, and auto-translates reviews.",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
